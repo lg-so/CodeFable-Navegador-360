@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CodeFable Navegador 360 v0.3 — Laboratório Local</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --accent: #0048f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #10b981;
+      --err: #ef4444;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+    }
+    main {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      border-color: #0048f7;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 1;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .card {
+      background: var(--card);
+      border-color: #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 12px;
+      box-shadow: 1;
+    }
+    .row {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    button {
+      background: var(--accent);
+      color: #ffffff;
+      border-radius: 8px;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border-left: #10b981;
+    }
+    .erro {
+      display: none;
+      padding: 10px;
+      border-radius: 8px;
+      background: #450a0a;
+      border-left: #ef4444;
+      color: #fecaca;
+    }
+    @media (prefers-color-scheme: light) {
+      body { background: #f1f5f9; color: #0f172a; }
+      .card { background: #ffffff; border-color: #cbd5e1; }
+      .topbar { background: #ffffff; border-color: #0048f7; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="topbar">
+      <svg width="36" height="36" viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="#0b1530" stroke="#0048f7" stroke-width="3"/>
+        <path d="M16 14 H48 V22 H24 V42 H32 V50 H16 Z" fill="#0048f7"/>
+        <path d="M30 28 H50 V36 H38 V50 H30 Z" fill="#38bdf8"/>
+      </svg>
+      <h1>Laboratório CodeFable Navegador 360 v0.3</h1>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. DOM, MutationObserver e Erro Visível</h2>
+        <div id="dom-estado" class="status">Estado inicial do DOM (PT-BR: ação, educação, João, 360°).</div>
+        <div id="mo-estado" class="status">MutationObserver aguardando alterações...</div>
+        <div class="row">
+          <button id="btn-dom" type="button">Alterar DOM</button>
+          <button id="btn-erro" type="button">Simular erro JavaScript visível</button>
+        </div>
+        <div id="erro-visivel" class="erro"></div>
+      </section>
+
+      <section class="card">
+        <h2>2. Formulário PT-BR, Storage e Cookies</h2>
+        <form id="form-teste" method="GET" action="file://local_test_page.html">
+          <input id="campo-texto" name="texto" type="text" placeholder="Digite: ação, educação, João, 360°" />
+          <div class="row">
+            <input id="chk-ok" name="aceite" type="checkbox" checked />
+            <button id="btn-enviar" type="submit">Enviar formulário</button>
+          </div>
+        </form>
+        <div id="form-resultado" class="status">Aguardando envio do formulário...</div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>3. Áudio HTML5 Experimental (XAudio 48 kHz)</h2>
+      <p>Clique em Tocar para validar a saída de áudio WAV decodificada diretamente no Xbox 360:</p>
+      <audio id="audio-demo" src="file://sample.wav" controls></audio>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var cliques = 0;
+      var mutacoes = 0;
+      var domEstado = document.getElementById('dom-estado');
+      var moEstado = document.getElementById('mo-estado');
+      var form = document.getElementById('form-teste');
+      var campo = document.getElementById('campo-texto');
+      var resultado = document.getElementById('form-resultado');
+      var caixaErro = document.getElementById('erro-visivel');
+
+      var obs = new MutationObserver(function (lista) {
+        mutacoes += lista.length;
+        moEstado.textContent = 'MutationObserver detectou ' + mutacoes + ' mutação(ões).';
+      });
+      obs.observe(domEstado, { characterData: true, attributes: true, childList: true });
+
+      document.getElementById('btn-dom').addEventListener('click', function () {
+        cliques += 1;
+        domEstado.textContent = 'DOM atualizado com sucesso (' + cliques + ')';
+        localStorage.setItem('cf_cliques', String(cliques));
+      });
+
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        resultado.textContent = 'Recebido com acentos: ' + (campo.value || '(vazio)');
+        document.cookie = 'ultimo_envio=ok; Path=/';
+      });
+
+      document.getElementById('btn-erro').addEventListener('click', function () {
+        try {
+          throw new Error('Falha controlada de teste no motor JavaScript');
+        } catch (err) {
+          caixaErro.style.display = 'block';
+          caixaErro.textContent = 'Erro JavaScript capturado: ' + err.message;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

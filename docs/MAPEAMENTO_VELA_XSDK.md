@@ -1,0 +1,60 @@
+# Mapeamento Técnico: VelaBrowser vs XSDK Aberto (e Alternativa NetSurf 360)
+
+Este documento conclui a **Etapa 1 da Primeira Decisão Técnica**: mapeamento factual das inclusões, imports, bibliotecas e subsistemas exigidos pelo **VelaBrowser** (`dd080910599ca9a2f1f5527e784f794f8fd297f8`) em comparação com a implementação real do **xenosworks/xsdk** (`9e6de98f6b5d737bce0fecd2864edae94bdd2637`) e do **xenon-netsurf** (`cb3be7d39943d2e37181318c8b2401c79c62621e`).
+
+---
+
+## 1. Matriz Comparativa por Subsistema
+
+| Subsistema | O que o VelaBrowser exige (arquivos reais) | O que o XSDK aberto implementa hoje (`9e6de98`) | Símbolos/peças ausentes e alternativa verificável |
+|---|---|---|---|
+| **Inicialização e Empacotamento XEX** | `link.exe`, `lib.exe`, `imagexex.exe` (Microsoft XEDK) via `tools/build/link-webcore-browser.py`; formato PE/COFF via OpenXeChain LLVM 20.1.5 | `powerpc-xsdk-elf-gcc` (GCC 15.3) + `src/xsdk.ld` + `tools/elf2xex.py` (gera PE big-endian + XEX2 aceito em RGH/JTAG, com título/ID/versão, sem XEDK) | **Coberto no XSDK**, mas exige **recompilar toda a árvore** para ELF32/GCC (`powerpc-xsdk-elf`) no Linux/WSL; não reutiliza `.obj` COFF do OpenXeChain nem `imagexex.exe`. |
+| **ABI PowerPC Big-Endian** | Clang `--target=ppc32-xbox360`, `-mllvm -ppc-xbox-xdk-abi`, `-mllvm -ppc-xbox-xdk-frame`, `-mms-bitfields`, `-femulated-tls` (`tools/build/xbox360-clang.cfg`) | GCC 15.3 com `-mcall-xsdk` (convenção MSVC nativa do console validada em hardware, 8 bytes/slot, r14-r31 64-bit, v14-v31 preservados, `-femulated-tls` via `KeTls*`) | **Compatível na convenção de chamada.** Layout de structs é GCC (usar `ms_struct` apenas em structs de fronteira com kernel/XAM). |
+| **Runtime C / C++** | CRT do XEDK + `libc++ 20.1.5` / `libc++abi 20.1.5` + `musl-math` + `_aligned_malloc` (`tests/webcore_browser_main.cpp`) | C17 (`newlib 4.6`, `malloc` alinhado em 16 bytes, `posix_memalign`) + **C++23 (`libstdc++`)** com exceções, RTTI, `std::thread`, `std::atomic`, `std::chrono`, `std::filesystem`, `std::format` | **Coberto pelo XSDK.** Substituir `_aligned_malloc`/`_snprintf` (MSVC) por `posix_memalign`/`snprintf` (C17/POSIX). |
+| **Threads e Sincronização** | `CreateThread`, `XSetThreadProcessor`, `CRITICAL_SECTION`, `Interlocked*` (`platform/xbox360/runtime/thread_api.cpp`, `tests/webcore_browser_main.cpp`, `network/xnet_backend.cpp`) | `pthreads` (`src/pthread.c`), `xsdk_thread_create_on` / `xsdk_thread_place` nos 6 hardware threads (`include/xsdk/thread.h`), `Rtl*CriticalSection`, `NtCreateEvent`, `NtCreateSemaphore`, `NtWaitForMultipleObjectsEx`, `std::atomic` | **Coberto pelo XSDK.** Mapear `CreateThread` + `XSetThreadProcessor` → `xsdk_thread_create_on` / `pthread_create`. |
+| **Temporizadores** | `GetTickCount`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`, `GetSystemTimeAsFileTime` (`tests/webcore_browser_main.cpp`) | `clock_gettime(CLOCK_MONOTONIC)` (time base real de 49,875 MHz), `CLOCK_REALTIME` (`KeQuerySystemTime`), `nanosleep`, `std::chrono` | **Coberto pelo XSDK** com maior precisão que `KeQueryPerformanceFrequency` (que reporta 50 MHz). |
+| **Memória Virtual / Física / JIT** | `GlobalMemoryStatus`, `VirtualAlloc`, `VirtualFree`, `VirtualProtect`, `XPhysicalAlloc`, `XPhysicalFree` (`runtime/vm_api.cpp`, `jit/xbox_ppc32_jit.cpp`, `webkit/jsc_register_stack_bridge.cpp`) | `sbrk` (heap de toda RAM livre com decommit 64 KiB), `mmap`/`munmap`/`mprotect`, `MmAllocatePhysicalMemoryEx`, `MmQueryStatistics`, pool executável `.jit` (`xsdk_jit_pool`, `xsdk_code_flush`) | **Coberto com ressalva:** `mprotect` em XSDK não dá permissão executável arbitrária em páginas anônimas (`PROT_EXEC` em runtime); JIT precisa usar `xsdk_jit_pool` (`.jit`) ou rodar JSC em modo **CLoop** inicialmente. |
+| **Arquivos e Drives** | Win32/CRT em `game:\`, `Hdd1:\`, `Usb0:\`, `ObCreateSymbolicLink` (`platform/xbox360/runtime/xbox_sqlite_vfs.cpp`, `media/xbox_media_capture.cpp`) | POSIX completo (`open`, `read`, `write`, `pwrite`, `fsync`, `stat`, `opendir`, `truncate`, `realpath`) com prefixos `game:`, `hdd:`, `usb:`, `usb1:`, `usb2:`, `mu:`, `dvd:` e `ObCreateSymbolicLink` | **Coberto pelo XSDK.** SQLite3 pode usar VFS POSIX simples adaptado a FATX (evitando `unlink` de arquivo aberto). |
+| **Gráficos e Apresentação** | **D3D9 / D3DX9** (`xtl.h`, `d3dx9.h`, `Direct3DCreate9` em 20 arquivos: `tests/webcore_browser_main.cpp`, `gpu/xbox_d3d9_webgl.cpp`, `shell_main.cpp`) + Cairo/Pixman em software | **Não há D3D9 no XSDK.** O XSDK fornece driver direto Xenos PM4 (`xsdk/gpu.h`, `xsdk/present.h`, `xsdk/texture.h`, `xsdk/text.h`, 720p vblank paced) + `vulkan4xenon` (subconjunto Vulkan 1.0) | **GAP GRANDE para WebGL/D3D9, mas TRIVIAL para o compositor 2D do navegador:** o Vela renderiza WebCore + Cairo em um framebuffer CPU 1280×720 (`g_frame_pixels`) e faz upload para uma textura D3D9! No XSDK, basta enviar o framebuffer via textura tiled/linear (`xsdk_texture_*`) + quad 2D (ou cópia direta ao frontbuffer) com `xsdk_present_*`. WebGL D3D9 fica fora do MVP. |
+| **Fontes** | FreeType + HarfBuzz + NotoSans + DejaVuSans + DroidSansFallback + WOFF2 (compilados em C/C++) | `xsdk_text_*` (fonte bitmap 10×20) nativo; `xenon-netsurf` já provou `stb_truetype` + Noto Sans/Serif/Mono no XSDK; FreeType/HarfBuzz são C/C++ portáveis para GCC | **Viável no XSDK.** Diagnóstico usa `xsdk_text_*`; navegador usa FreeType/HarfBuzz ou `stb_truetype` com Noto. |
+| **Rede e TLS** | `winsockx.h`, `XNetStartup`, `XNetDnsLookup`, `libcurl 8.11.1`, `BoringSSL` (TLS 1.3), `nghttp2`, `ngtcp2`/`nghttp3` (`network/xnet_backend.cpp`, `xnet_sync_socket.cpp`, `xbox_curl_xnet.cpp`) | BSD sockets (`sys/socket.h`, `poll`, `select`, `getaddrinfo`, até 232 sockets / buffers 63 KiB) + forks oficiais já portados ao XSDK: **`mbedtls-xenon`** (TLS 1.2) e **`curl-xenon`** (libcurl 8.23 HTTP/HTTPS) | **Coberto para HTTP/1.1 + HTTPS TLS 1.2** com `curl-xenon` + `mbedtls-xenon`. Para TLS 1.3/HTTP/2, seria necessário portar BoringSSL/nghttp2 para `powerpc-xsdk-elf` (viável, mas trabalho adicional). |
+| **Entrada (Controle, Teclado, Mouse)** | `XInputGetState`, `XShowKeyboardUI`, `XGetOverlappedResult` (`tests/webcore_browser_main.cpp`, `shell_main.cpp`). **Zero suporte a teclado USB ou mouse USB no Vela!** | `XamInputGetState` (`0x191`), `XamInputSetState` (`0x192`), `xsdk_xam_keyboard` (`XamShowKeyboardUI` `0x2C1`). **Ausentes no XSDK atual:** `XamInputGetKeystrokeEx` (`0x198`, teclado USB/Chatpad) e qualquer API de mouse USB. | **Teclado USB:** resolvível via patch criado neste repositório (`tools/xsdk_patches/0001-xam-keystroke-usb-keyboard.patch`, testado com `git apply --check`). **Mouse USB:** sem API pública no XAM retail (ver `docs/DIAGNOSTICO_ENTRADA_FISICA.md`). |
+| **Áudio, Câmera e Periféricos Especiais** | `XAudio2Create` (`xaudio2.h`), `NuiInitialize`/`NuiImageStream*` (`nuiapi.h`, Kinect), `XHV2CreateEngine` (`xhv2.h`, headset) | `xsdk_audio_*` (PCM 6 canais 48 kHz) + `FAudio-xenon` (API XAudio2). Kinect/Câmera/XHV2 não existem no XSDK. | Fora do caminho crítico do navegador de estudo/trabalho; `FAudio-xenon` cobre áudio quando necessário. |
+
+---
+
+## 2. Símbolos XDK/Win32 Ausentes no XSDK e Alternativas Verificáveis
+
+| Símbolo ausente no XSDK | Arquivos do Vela que o chamam | Alternativa verificável no XSDK |
+|---|---|---|
+| `Direct3DCreate9`, `IDirect3DDevice9`, `D3DX*` | `tests/webcore_browser_main.cpp`, `platform/xbox360/shell_main.cpp`, `gpu/xbox_d3d9_webgl.cpp` | `xsdk_gpu_open()`, `xsdk_present_open()`, `xsdk_texture_upload()` + shader de quad 2D (ou `vulkan4xenon`) |
+| `GlobalMemoryStatus` | `runtime/process_api.cpp`, `runtime/vm_api.cpp`, `tests/webcore_browser_main.cpp` | `MmQueryStatistics()` (`include/xsdk/kernel.h`) — usado em `src/platform/xbox360/cf_xsdk_input.c` |
+| `VirtualAlloc` / `VirtualFree` / `VirtualProtect` | `runtime/vm_api.cpp`, `jit/xbox_ppc32_jit.cpp`, `webkit/jsc_register_stack_bridge.cpp` | `mmap()` / `munmap()` / `mprotect()` (`sys/mman.h`) e `xsdk_jit_pool` (`xsdk/jit.h`) para código executável |
+| `XPhysicalAlloc` / `XPhysicalFree` | `runtime/vm_api.cpp` | `MmAllocatePhysicalMemoryEx` / `MmFreePhysicalMemory` (`xsdk/kernel.h`) ou `xsdk_gpu_alloc` (`xsdk/gpu.h`) |
+| `CreateThread` / `XSetThreadProcessor` | `runtime/thread_api.cpp`, `network/xnet_backend.cpp`, `tests/webcore_browser_main.cpp` | `pthread_create` + `xsdk_thread_create_on` / `xsdk_thread_place` (`xsdk/thread.h`) |
+| `XInputGetState` / `XShowKeyboardUI` / `XGetOverlappedResult` | `tests/webcore_browser_main.cpp`, `platform/xbox360/shell_main.cpp` | `XamInputGetState`, `xsdk_xam_keyboard`, `xsdk_xam_wait` (`xsdk/xam.h`) |
+| `XamInputGetKeystrokeEx` (necessário para teclado USB) | *(não usado pelo Vela)* | Patch `tools/xsdk_patches/0001-xam-keystroke-usb-keyboard.patch` (`xam.xex` ordinal `0x198`) |
+| `XNetStartup` / `XNetDnsLookup` / `WSAStartup` | `network/xnet_backend.cpp`, `network/xnet_sync_socket.cpp` | `xsdk/net.h` + BSD sockets (`sys/socket.h`, `netdb.h`) + `curl-xenon` + `mbedtls-xenon` |
+| `XAudio2Create` | `media/xbox_xaudio2_sink.cpp` | `xsdk/audio.h` ou `FAudio-xenon` |
+| `NuiInitialize` / `XHV2CreateEngine` | `media/xbox_media_capture.cpp` | Sem equivalente aberto; descartar no MVP do navegador |
+
+---
+
+## 3. Comparação Objetiva: Porte WPE WebKit (estilo Vela) vs `xenon-netsurf` sobre XSDK
+
+| Critério de teste | WPE WebKit 2.54.0 + JSC sobre XSDK (objetivo principal) | `dfsf2151/xenon-netsurf` sobre XSDK (alternativa avaliada) |
+|---|---|---|
+| **Já compila sobre XSDK hoje?** | **Não.** Ainda não existe porte de WPE WebKit 2.54.0 para `powerpc-xsdk-elf` (GCC 15 + newlib). Exige portar/recompilar ICU 74, Cairo, Pixman, HarfBuzz, FreeType, BoringSSL/mbedTLS, WTF, JSC (CLoop primeiro) e WebCore (~milhares de unidades C++20/23). | **Sim** (em Linux/WSL com `~/xsdk-gcc` + `nsgenbind`), já gera `default.xex`. |
+| **HTML5 + CSS3 moderno** | Completo (Flexbox, Grid, CSS Variables). | Parcial (NetSurf `libcss`: layout sólido em artigos/Wikipédia, mas quebra em CSS Grid/Flexbox moderno). |
+| **JavaScript e DOM** | ES2023 completo (JavaScriptCore). Permite sites modernos que dependem de JS (até o teto de ~300 MiB RAM e CPU Xenon 2005). | **Duktape ES5.1 + DOM parcial** (`14/15` em `jstest.html`; `DOMContentLoaded` falha). **Perda severa de compatibilidade**: sites ES2015+ (YouTube, GitHub moderno, apps web atuais) não executam. |
+| **HTTPS real com verificação de certificado** | Sim (via `curl-xenon`+`mbedtls-xenon` ou BoringSSL + `cacert.pem`). | Sim (via `mbedtls-xenon` TLS 1.2 + `cacert.pem`). |
+| **Pegada de RAM em 512 MiB** | Alta (~196 MiB ocupados no boot no Vela; sobram ~280–316 MiB). Exige disciplina rígida de cache e abas. | Muito baixa (folga confortável de RAM). |
+| **Entrada física USB** | A implementar via camada comum `src/core/cf_input.*` + `XamInputGetKeystrokeEx`. | Hoje só suporta controle (`XamInputGetState`) + script `input.txt`; exigiria integrar nossa camada `cf_input`. |
+| **Licença** | LGPL/BSD (WebKit) + MIT (XSDK) + código próprio. | **GPL-2.0** obrigatória em toda a obra. |
+
+### Decisão de Engenharia
+
+1. **Não trocar silenciosamente o objetivo por um navegador apenas ES5** sem avisar a perda de compatibilidade: `xenon-netsurf` serve como **referência imediata de prova de rede/HTTPS/UI sobre XSDK** (e opção leve de leitura/estudo em sites como Wikipédia e artigos HTML), mas **não atende sites públicos modernos que exigem ES2015+**.
+2. O caminho tecnicamente correto sem XEDK é:
+   - **Fase A (pronta em código neste repositório, aguardando ambiente Linux/WSL `powerpc-xsdk-elf`):** compilar e validar no 360 o executável de diagnóstico **`CodeFableDiag360.xex`** + patch `XamInputGetKeystrokeEx` para confirmar teclado USB físico real e medir RAM no console.
+   - **Fase B (prova mínima de motor sobre XSDK):** portar primeiro `curl-xenon` + `mbedtls-xenon` + prova mínima HTML/CSS/JS/DOM (WebCore/JSC CLoop com GCC 15 `powerpc-xsdk-elf` ou, em paralelo para validação rápida de ponta a ponta no 360, um protótipo NetSurf claramente rotulado com a limitação ES5.1).

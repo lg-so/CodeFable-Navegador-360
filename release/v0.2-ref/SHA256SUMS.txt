@@ -1,0 +1,2 @@
+eb512d854592964d27d4329501d5b8a43175a3bab453eff877e2aadba549dcf7  CodeFable-Diag-360.zip
+ea0decfb9a75bdd0189b6b1265d6683f39b4fd29f3567f017abb6d4fb89f035a  CodeFable-Navegador-360.zip

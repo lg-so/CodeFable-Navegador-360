@@ -1,0 +1,43 @@
+# Áreas de trabalho externas e dependências não versionadas
+.work/
+third_party/
+vendor/
+
+# Builds e artefatos intermediários
+build/
+out/
+dist/
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.elf
+*.pe
+*.xex
+*.pdb
+*.ilk
+*.map
+*.log
+*.tmp
+
+# Dados privados e perfis de teste
+user_data/
+profiles/
+cache/
+cookies*
+history*
+*.local.ini
+
+# Pacotes e arquivos compactados locais
+*.zip
+*.tar.gz
+*.7z
+release/*.zip
+!release/.gitkeep
+
+# Arquivos de sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

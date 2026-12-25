@@ -1,0 +1,49 @@
+CodeFable Navegador 360 — Avisos de Licenças de Terceiros (Código Aberto)
+=========================================================================
+
+Este software foi desenvolvido de forma independente para o console Xbox 360
+utilizando exclusivamente bibliotecas e ferramentas de código aberto:
+
+1. FFmpeg 7.1.1 (libavformat, libavcodec, libswscale, libswresample, libavutil)
+   - Licença: GNU Lesser General Public License v2.1 ou posterior (LGPL-2.1-or-later)
+   - Configurado sem componentes GPL, nonfree ou v3-only (--disable-gpl --disable-nonfree --disable-version3).
+   - Código-fonte upstream: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+   - É permitida a modificação para uso pessoal e engenharia reversa para depuração dessas modificações.
+
+2. xenosworks/xsdk
+   - Licença: MIT (https://github.com/xenosworks/xsdk)
+
+3. QuickJS-NG (motor JavaScript ES2023)
+   - Licença: MIT (https://github.com/quickjs-ng/quickjs)
+
+4. wasm3 (interpretador WebAssembly 1.0)
+   - Licença: MIT (https://github.com/wasm3/wasm3)
+
+5. Mbed TLS (criptografia e validação TLS 1.2)
+   - Licença: Apache-2.0 (https://github.com/Mbed-TLS/mbedtls)
+
+6. libcurl / curl-xenon (HTTP, HTTPS e WebSockets RFC 6455)
+   - Licença: curl license (MIT/X derivate)
+
+7. libwebp (decodificação de imagens WebP)
+   - Licença: BSD-3-Clause
+
+8. stb_image e stb_truetype (PNG, JPEG, GIF animado e rasterização TrueType)
+   - Licença: MIT / Domínio Público
+
+9. NanoSVG (rasterização SVG vetorial)
+   - Licença: zlib
+
+10. zlib 1.3.1 (descompressão FlateDecode para leitor PDF nativo)
+    - Licença: zlib (https://github.com/madler/zlib)
+
+11. dr_wav, dr_mp3 e pl_mpeg (áudio WAV/MP3 e MPEG-1)
+    - Licenças: MIT-0 / MIT
+
+12. Noto Sans (fontes proporcionais Regular e Bold com suporte completo PT-BR)
+    - Licença: SIL Open Font License 1.1 (OFL-1.1)
+
+13. Certificados raiz Mozilla CA Bundle (cacert.pem)
+    - Licença: MPL-2.0
+
+A logomarca CodeFable e a identidade visual CodeFable Navegador 360 pertencem ao projeto CodeFable.

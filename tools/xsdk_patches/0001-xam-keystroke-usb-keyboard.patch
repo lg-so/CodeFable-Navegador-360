@@ -1,0 +1,54 @@
+diff --git a/imports/imports.txt b/imports/imports.txt
+index a16230b..b25691f 100644
+--- a/imports/imports.txt
++++ b/imports/imports.txt
+@@ -148,8 +148,11 @@ xam.xex       0x044  NetDll_XNetDnsRelease
+ xam.xex       0x049  NetDll_XNetGetTitleXnAddr
+ xam.xex       0x04B  NetDll_XNetGetEthernetLinkStatus
+ xam.xex       0x04E  NetDll_XNetGetOpt
++xam.xex       0x190  XamInputGetCapabilities
+ xam.xex       0x191  XamInputGetState
+ xam.xex       0x192  XamInputSetState
++xam.xex       0x193  XamInputGetKeystroke
++xam.xex       0x198  XamInputGetKeystrokeEx
+ xam.xex       0x1A4  XamLoaderLaunchTitle
+ xam.xex       0x1A6  XamLoaderSetLaunchData
+ xam.xex       0x1A7  XamLoaderGetLaunchDataSize
+diff --git a/include/xsdk/kernel.h b/include/xsdk/kernel.h
+index 4a1e26e..7d9ddc8 100644
+--- a/include/xsdk/kernel.h
++++ b/include/xsdk/kernel.h
+@@ -140,6 +140,21 @@ typedef struct {
+ 	uint16_t right_motor_speed;
+ } INPUT_VIBRATION;
+ 
++// xenia:src/xenia/hid/input.h:49-85 (8-byte struct on PPC32BE)
++enum {
++	INPUT_KEYSTROKE_KEYDOWN = 0x0001,
++	INPUT_KEYSTROKE_KEYUP = 0x0002,
++	INPUT_KEYSTROKE_REPEAT = 0x0004,
++};
++
++typedef struct {
++	uint16_t virtual_key;
++	uint16_t unicode;
++	uint16_t flags;
++	uint8_t user_index;
++	uint8_t hid_code;
++} INPUT_KEYSTROKE;
++
+ // xenia:src/xenia/xbox.h:257-269
+ typedef struct {
+ 	uint32_t display_width;
+@@ -853,8 +868,11 @@ uint32_t XamEnumerate(HANDLE enumerator, uint32_t flags, void *buffer, uint32_t
+ // (xam_locale.cc:203-225).
+ uint32_t XamGetLocaleEx(uint32_t max_country, uint32_t max_locale);
+ uint32_t XamGetOverlappedResult(XAM_OVERLAPPED *overlapped, uint32_t *length, uint32_t wait);
++uint32_t XamInputGetCapabilities(uint32_t user_index, uint32_t flags, void *capabilities);
+ uint32_t XamInputGetState(uint32_t user_index, uint32_t flags, INPUT_STATE *state);
+ uint32_t XamInputSetState(uint32_t user_index, uint32_t flags, const INPUT_VIBRATION *vibration);
++uint32_t XamInputGetKeystroke(uint32_t user_index, uint32_t flags, INPUT_KEYSTROKE *keystroke);
++uint32_t XamInputGetKeystrokeEx(uint32_t *user_index, uint32_t flags, INPUT_KEYSTROKE *keystroke);
+ uint32_t XamIsUIActive(void);
+ // The launch data the title was started with, up to size bytes; ERROR_NOT_FOUND for none
+ // (xenia:src/xenia/kernel/xam/xam_info.cc:257-287). On the console it's gone once read, and 1020 bytes at most arrive
